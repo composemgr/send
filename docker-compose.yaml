@@ -1,0 +1,34 @@
+# nginx proxy address - http://172.17.0.1:1443
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  send:
+    image: send/send:latest
+    container_name: send-app
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - send
+    ports:
+      - "1443:1443"
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PUID: ${SERVICE_USER:-1000}
+      PGID: ${SERVICE_GROUP:-1000}
+    volumes:
+      - ./rootfs/config/send:/config
+      - ./rootfs/data/send:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:1443"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  send:
+    external: false
