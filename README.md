@@ -47,8 +47,8 @@ See `docker-compose.yaml` for complete list of configurable options.
 
 ## 📂 Volumes
 
-- `./rootfs/config/send` - Data storage
-- `./rootfs/data/send` - Data storage
+- `./volumes/config/send` - Data storage
+- `./volumes/data/send` - Data storage
 
 ## 🔍 Logging
 
