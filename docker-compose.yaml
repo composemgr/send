@@ -21,8 +21,8 @@ services:
       PUID: ${SERVICE_USER:-1000}
       PGID: ${SERVICE_GROUP:-1000}
     volumes:
-      - ./rootfs/config/send:/config
-      - ./rootfs/data/send:/data
+      - ./volumes/config/send:/config
+      - ./volumes/data/send:/data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1443"]
       interval: 30s
