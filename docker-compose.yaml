@@ -17,6 +17,8 @@ services:
     logging: *default-logging
     networks:
       - send
+      - proxy
+      - cloudflare
     ports:
       - "172.17.0.1:1443:1443"
     environment:
@@ -30,6 +32,8 @@ services:
       MAX_FILES_PER_ARCHIVE: ${MAX_FILES_PER_ARCHIVE:-64}
       MAX_EXPIRE_SECONDS: ${MAX_EXPIRE_SECONDS:-604800}
       DOWNLOAD_COUNTS: ${DOWNLOAD_COUNTS:-1,2,3,4,5,20,50,100}
+      CONTAINER_NAME: send-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
     depends_on:
       - send-redis
     volumes:
@@ -39,6 +43,22 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    labels:
+      - 'traefik.enable=true'
+      - 'cloudflare.enable=true'
+      - 'traefik.docker.network=proxy'
+      - 'cloudflare.service=http://send-app:1443'
+      - 'cloudflare.hostname=send.${CLOUDFLARE_ZONE_NAME:-}'
+      - 'traefik.http.routers.send-app.entrypoints=http'
+      - 'traefik.http.routers.send-app-secure.tls=true'
+      - 'traefik.http.routers.send-app.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
+      - 'traefik.http.middlewares.send-app-https-redirect.redirectscheme.scheme=https'
+      - 'traefik.http.routers.send-app.middlewares=send-app-https-redirect'
+      - 'traefik.http.routers.send-app-secure.entrypoints=https'
+      - 'traefik.http.routers.send-app-secure.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
+      - 'traefik.http.routers.send-app-secure.tls.certresolver=cloudflare'
+      - 'traefik.http.routers.send-app-secure.service=send-app'
+      - 'traefik.http.services.send-app.loadbalancer.server.port=1443'
 
   send-redis:
     image: redis:alpine
@@ -56,8 +76,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+    environment:
+      CONTAINER_NAME: send-redis
 
 networks:
   send:
     name: send
     external: false
+  proxy:
+    external: true
+  cloudflare:
+    external: true
