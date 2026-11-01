@@ -1,89 +1,70 @@
-# nginx proxy address - http://172.17.0.1:1443
+# nginx proxy address - http://172.17.0.1:64340
 
 name: send
 x-logging: &default-logging
-  driver: json-file
   options:
-    max-size: "5m"
-    max-file: "1"
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
 
 services:
   app:
     image: registry.gitlab.com/timvisee/send:latest
-    pull_policy: always
     container_name: send-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: ${BASE_HOST_NAME:-$HOSTNAME}
     restart: always
+    pull_policy: always
     logging: *default-logging
-    networks:
-      - send
-      - proxy
-      - cloudflare
-    ports:
-      - "172.17.0.1:1443:1443"
     environment:
       TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: send-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      # Send server settings
       NODE_ENV: production
-      BASE_URL: https://${BASE_HOST_NAME:-$HOSTNAME}.${BASE_DOMAIN_NAME:-example.com}
-      PORT: 1443
+      PORT: '1443'
+      BASE_URL: https://${BASE_HOST_NAME:-$HOSTNAME}
       REDIS_HOST: send-redis
-      REDIS_PORT: 6379
+      REDIS_PORT: '6379'
       MAX_FILE_SIZE: ${MAX_FILE_SIZE:-2684354560}
       MAX_FILES_PER_ARCHIVE: ${MAX_FILES_PER_ARCHIVE:-64}
       MAX_EXPIRE_SECONDS: ${MAX_EXPIRE_SECONDS:-604800}
       DOWNLOAD_COUNTS: ${DOWNLOAD_COUNTS:-1,2,3,4,5,20,50,100}
-      CONTAINER_NAME: send-app
-      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+    ports:
+      - '172.17.0.1:64340:1443'
+    volumes:
+      - './volumes/data/send:/uploads:z'
     depends_on:
       - send-redis
-    volumes:
-      - ./volumes/data/send:/uploads
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:1443/__lbheartbeat__"]
+      test: ['CMD', 'curl', '-f', 'http://localhost:1443/__lbheartbeat__']
       interval: 30s
       timeout: 10s
       retries: 3
-    labels:
-      - 'traefik.enable=true'
-      - 'cloudflare.enable=true'
-      - 'traefik.docker.network=proxy'
-      - 'cloudflare.service=http://send-app:1443'
-      - 'cloudflare.hostname=send.${CLOUDFLARE_ZONE_NAME:-}'
-      - 'traefik.http.routers.send-app.entrypoints=http'
-      - 'traefik.http.routers.send-app-secure.tls=true'
-      - 'traefik.http.routers.send-app.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.middlewares.send-app-https-redirect.redirectscheme.scheme=https'
-      - 'traefik.http.routers.send-app.middlewares=send-app-https-redirect'
-      - 'traefik.http.routers.send-app-secure.entrypoints=https'
-      - 'traefik.http.routers.send-app-secure.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.routers.send-app-secure.tls.certresolver=cloudflare'
-      - 'traefik.http.routers.send-app-secure.service=send-app'
-      - 'traefik.http.services.send-app.loadbalancer.server.port=1443'
+    networks:
+      - send
 
   send-redis:
     image: redis:alpine
-    pull_policy: always
     container_name: send-redis
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: send-redis
     restart: always
+    pull_policy: always
     logging: *default-logging
-    networks:
-      - send
+    environment:
+      CONTAINER_NAME: send-redis
     volumes:
-      - ./volumes/data/db/redis/send:/data
+      - './volumes/db/redis/send:/data:z'
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
       timeout: 5s
       retries: 3
-    environment:
-      CONTAINER_NAME: send-redis
+    networks:
+      - send
 
 networks:
   send:
     name: send
     external: false
-  proxy:
-    external: true
-  cloudflare:
-    external: true

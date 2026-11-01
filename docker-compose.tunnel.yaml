@@ -1,0 +1,74 @@
+
+name: send
+x-logging: &default-logging
+  options:
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
+
+services:
+  app:
+    image: registry.gitlab.com/timvisee/send:latest
+    container_name: send-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: ${BASE_HOST_NAME:-$HOSTNAME}
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: send-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      # Send server settings
+      NODE_ENV: production
+      PORT: '1443'
+      BASE_URL: https://${BASE_HOST_NAME:-$HOSTNAME}
+      REDIS_HOST: send-redis
+      REDIS_PORT: '6379'
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-2684354560}
+      MAX_FILES_PER_ARCHIVE: ${MAX_FILES_PER_ARCHIVE:-64}
+      MAX_EXPIRE_SECONDS: ${MAX_EXPIRE_SECONDS:-604800}
+      DOWNLOAD_COUNTS: ${DOWNLOAD_COUNTS:-1,2,3,4,5,20,50,100}
+    volumes:
+      - './volumes/data/send:/uploads:z'
+    depends_on:
+      - send-redis
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:1443/__lbheartbeat__']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - 'cloudflare.enable=true'
+      - 'cloudflare.service=http://send-app:1443'
+      - 'cloudflare.hostname=${BASE_HOST_NAME:-$HOSTNAME}'
+    networks:
+      - send
+      - cloudflare
+
+  send-redis:
+    image: redis:alpine
+    container_name: send-redis
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: send-redis
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      CONTAINER_NAME: send-redis
+    volumes:
+      - './volumes/db/redis/send:/data:z'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - send
+
+networks:
+  send:
+    name: send
+    external: false
+  cloudflare:
+    external: true
